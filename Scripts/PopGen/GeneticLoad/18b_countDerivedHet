@@ -1,0 +1,21 @@
+#!/bin/bash
+ml bcftools/1.20
+vcf=$1
+
+
+bcftools query -l ${vcf} > samples.txt
+
+paste samples.txt <(
+    bcftools query -f '[%GT\t]\n' ${vcf} | \
+    awk '
+    {
+        for(i=1;i<=NF;i++)
+            if($i=="0/1" || $i=="1/0" || $i=="1|0" || $i=="0|1")
+                het[i]++
+    }
+    END{
+        for(i=1;i<=NF;i++)
+            print het[i]+0
+    }'
+)
+

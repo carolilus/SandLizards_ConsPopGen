@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""
+Count alternate alleles per sample across all SnpEff impact categories
+
+Edit VCF_PATHS and OUTPUT_DIR below, then run:
+  python3 counts_all_impacts.py
+"""
+
+import pysam # type: ignore
+import os
+import csv
+from collections import defaultdict
+
+# ----------------- EDIT THESE PATHS -----------------
+VCF_PATHS = {
+    'HIGH': "/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/polarized_pre_2o/high_polarized_pre_2o.vcf",
+    'MODERATE': "/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/polarized_pre_2o/moderate_polarized_pre_2o.vcf",
+    'LOW': "/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/polarized_pre_2o/low_polarized_pre_2o.vcf",
+    'MODIFIER': "/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/polarized_pre_2o/modifier_polarized_pre_2o.vcf",
+    'INTERGENIC': "/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/polarized_pre_2o/intergenic_polarized_pre_2o.vcf"
+}
+OUTPUT_DIR = "/cfs/klemming/projects/snic/snic2020-6-73/Lucia/PolarizedPurging"
+OUTPUT_FILE = os.path.join(OUTPUT_DIR, "load_counts_final.tsv")
+# --------------------------------------------------
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+# Data structures: counts per sample per category
+sample_alt_counts = defaultdict(lambda: defaultdict(int))
+sample_hom_counts = defaultdict(lambda: defaultdict(int))
+sample_any_alt_counts = defaultdict(lambda: defaultdict(int))
+all_samples = set()
+
+# Process each impact category
+for category, vcf_path in VCF_PATHS.items():
+    print(f"Processing category: {category} -> {vcf_path}")
+    try:
+        vcf = pysam.VariantFile(vcf_path)
+    except Exception as e:
+        print(f"  ERROR opening {vcf_path}: {e}")
+        continue
+
+    samples = list(vcf.header.samples)
+    all_samples.update(samples)
+    for record in vcf:
+        for sample in samples:
+            gt = record.samples[sample].get('GT', None)
+            if gt is None or None in gt:
+                continue
+
+            # Count alternate alleles in genotype (handles diploid/polyploid)
+            alt_count = sum(1 for allele in gt if allele is not None and allele > 0)
+
+            if alt_count > 0:
+                sample_alt_counts[sample][category] += alt_count
+                sample_any_alt_counts[sample][category] += 1
+
+                # homozygous alternate if every allele is alternate (>0)
+                all_alt = True
+                for allele in gt:
+                    if allele is None or allele == 0:
+                        all_alt = False
+                        break
+                if all_alt:
+                    sample_hom_counts[sample][category] += 1
+# Prepare header columns (deterministic order)
+categories = ['HIGH', 'MODERATE', 'LOW', 'MODIFIER', 'INTERGENIC']
+per_cat_cols = []
+for cat in categories:
+    per_cat_cols += [
+        f"{cat}_Total_Alternate_Alleles",
+        f"{cat}_Total_Homozygous_Sites",
+        f"{cat}_Total_Sites_With_Alternate"
+    ]
+final_cols = ['Sample'] + per_cat_cols + [
+    'TOTAL_Alternate_Alleles',
+    'TOTAL_Homozygous_Sites',
+    'TOTAL_Sites_With_Alternate'
+]
+# Write TSV with csv (no pandas)
+with open(OUTPUT_FILE, 'w', newline='') as fh:
+    writer = csv.writer(fh, delimiter='\t')
+    writer.writerow(final_cols)
+    for sample in sorted(all_samples):
+        row = [sample]
+        # per-category values
+        for cat in categories:
+            row.append(str(sample_alt_counts[sample].get(cat, 0)))
+            row.append(str(sample_hom_counts[sample].get(cat, 0)))
+            row.append(str(sample_any_alt_counts[sample].get(cat, 0)))
+        total_alt = sum(sample_alt_counts[sample].get(cat, 0) for cat in categories)
+        total_hom = sum(sample_hom_counts[sample].get(cat, 0) for cat in categories)
+        total_any = sum(sample_any_alt_counts[sample].get(cat, 0) for cat in categories)
+        row += [str(total_alt), str(total_hom), str(total_any)]
+        writer.writerow(row)
+
+print(f"Wrote counts per sample to: {OUTPUT_FILE}")
+

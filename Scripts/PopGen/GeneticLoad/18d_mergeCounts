@@ -1,0 +1,6 @@
+#!/bin/bash -l
+(echo -e "Sample\thom_high\thom_mod\thom_low"
+awk 'FNR==NR {high[$1]=$2; next}
+     ARGIND==2 {mod[$1]=$2; next}
+     ARGIND==3 {print $1"\t"high[$1]"\t"mod[$1]"\t"$2}
+' high_derived_het_noout.txt mod_derived_het_noout.txt low_derived_het_noout.txt)  > het.txt

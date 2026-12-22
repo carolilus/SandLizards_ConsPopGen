@@ -1,0 +1,24 @@
+#!/bin/bash -l
+ml bcftools/1.20
+vcf=$1
+
+bcftools query -l ${vcf} > samples.txt
+
+bcftools query -f '[%GT\t]\n' ${vcf} | \
+awk '
+{
+    for(i=1;i<=NF;i++) {
+
+        if($i=="0/1" || $i=="1/0" || $i=="0|1" || $i=="1|0")
+            count[i] += 1
+
+        else if($i=="1/1" || $i=="1|1")
+            count[i] += 2
+    }
+}
+END{
+    for(i=1;i<=NF;i++)
+        print count[i]+0
+}' > counts.txt
+
+paste samples.txt counts.txt
