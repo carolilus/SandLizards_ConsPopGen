@@ -1,14 +1,4 @@
 #!/bin/bash -l
-#SBATCH -A naiss2025-5-588
-#SBATCH -J trim48
-#SBATCH -p shared
-#SBATCH -n 8                
-#SBATCH --mem=8G           
-#SBATCH -t 05:00:00         
-#SBATCH --array=1-48
-#SBATCH --output=logs/trim/%x_%j_%a.out
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
 
 # =====================================================================
 # 1. INITIALIZATION AND SETUP
