@@ -1,0 +1,68 @@
+#!/bin/bash
+#SBATCH -A naiss2025-5-588
+#SBATCH -J estsfs
+#SBATCH --output=logs/estsfs/%x_%j.out
+#SBATCH -p shared
+#SBATCH -t 20:00:00
+#SBATCH --mem-per-cpu=850M
+#SBATCH --cpus-per-task=4
+#SBATCH --array=1-18
+#SBATCH -n 1
+#SBATCH -c 1
+
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+set -euxo pipefail
+# set up conda env
+source ~/.bashrc.conda.dardel
+conda activate estsfs_env
+
+# files and directories
+scriptsdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts
+#outdir=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/NewPolarization/estsfs_snps/pvals
+#countdir=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/NewPolarization/estsfs_snps/count_per_chr_snps
+#countdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Polarization160o3/counts
+#outdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Polarization160o3/pvals
+countdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint44s12/prepolar/counts
+outdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint44s12/prepolar/pvals
+
+chromosome_list="${scriptsdir}/chr.txt" # list of chromosomes
+# chromosomes into array
+chromosome=$(sed -n "${SLURM_ARRAY_TASK_ID}p" "$chromosome_list" | tr -d '\r')
+# input file for est-sfs
+counts="${countdir}/nucleotide_counts_${chromosome}.tsv"
+
+# USAGE: $ est-sfs config_file_name input_file_name seedfile_name output_file_sfs output_file_p_anc <OPTIONAL verbose>
+#### IMPORTANT #####
+# Check that the outgroup number in the config files is correct!!!!!
+
+# Check if the input file exists
+if [[ ! -f "$counts" ]]; then
+    echo "ERROR: No input file found: $counts" >&2
+    exit 1
+fi
+
+for model in \
+"JC" \
+"kimura" \
+"rate6"
+do
+
+mkdir -p ${outdir}/${model}
+
+# run est-sfs for each chromosome
+echo "Now doing chromosome $chromosome with input file $counts"
+est-sfs ${scriptsdir}/config-${model}.txt \
+    ${counts} \
+    ${scriptsdir}/seedfile.txt \
+    ${outdir}/${model}/${model}-Out_${chromosome}.txt \
+    ${outdir}/${model}/${model}-pval_${chromosome}.txt
+
+# Check if the command was successful
+if [[ $? -ne 0 ]]; then
+    echo "ERROR: est-sfs failed for chromosome $chromosome" >&2
+    exit 1
+fi
+
+echo "Chromosome $chromosome done"
+done
