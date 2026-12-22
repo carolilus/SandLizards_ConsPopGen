@@ -1,12 +1,5 @@
 #!/bin/bash -l
-#SBATCH -A naiss2026-4-524
-#SBATCH -J bed2vcf
-#SBATCH --output=logs/postestsfs/%x_%j.out
-#SBATCH -p shared
-#SBATCH -t 2:00:00
-#SBATCH -n 1
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
+
 
 # Load modules
 module load bcftools/1.20
