@@ -1,33 +1,24 @@
 #!/bin/bash -l
-#SBATCH -A naiss2025-5-588
-#SBATCH -J tree
-#SBATCH --output=logs/2026_10_tree/%x_%j.out
-#SBATCH -p shared
-#SBATCH -t 25:00:00
-#SBATCH -c 8
-#SBATCH --mem=30G
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
 set -evo pipefail
 ml plink
 ml bcftools/1.20
 module load PDCOLD/23.12
 module load iqtree/2.3.5-cpeGNU-23.12
-#savedir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint160o3/final_vcfs_nofst_nodk/thinnig_experiments
-#savedir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint160o3/phylo_nosft_nodk_thinner
-datadir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/final_vcfs
-savedir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/phylo
-scriptsdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts
-CHRMAP=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/chr_aut.txt
+
+datadir=path/to/in
+savedir=path/to/out
+scriptsdir=path/to/scripts
+CHRMAP=path/to/mapfile # two columns, one with the original chromosome names, one with new names
+vcffile=vcffilename
 mkdir -p $savedir
 
-# bcftools annotate --rename-chrs ${CHRMAP} ${datadir}/varsitesALL_nolow_nofst_nomiss_thin100.vcf.gz -Oz -o ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_ren.vcf.gz
-# plink --vcf ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_ren.vcf.gz --aec --double-id --set-missing-var-ids @:# --make-bed --out ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_ren
-# plink -bfile ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_ren --aec -indep-pairwise 50 10 0.1 --set-missing-var-ids @:# -out ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_ren_indep
-# plink -bfile ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_ren --aec  --set-missing-var-ids @:# --make-bed --out ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_ren_pruned -exclude ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_ren_indep.prune.out
-# wc -l ${savedir}/*_ren.bim ${savedir}/*_ren_pruned.bim
-# plink -bfile ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_ren_pruned --aec --recode vcf-iid bgz --out ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_final
-# python3 ${scriptsdir}/vcf2phylip.py -i ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100_final.vcf.gz --output-folder ${savedir}
+bcftools annotate --rename-chrs ${CHRMAP} ${datadir}/${vcffilename}.vcf.gz -Oz -o ${savedir}/${vcffilename}_ren.vcf.gz
+plink --vcf ${savedir}/${vcffilename}_ren.vcf.gz --aec --double-id --set-missing-var-ids @:# --make-bed --out ${savedir}/${vcffilename}
+plink -bfile ${savedir}/${vcffilename}--aec -indep-pairwise 50 10 0.1 --set-missing-var-ids @:# -out ${savedir}/${vcffilename}_indep
+plink -bfile ${savedir}/${vcffilename} --aec  --set-missing-var-ids @:# --make-bed --out ${savedir}/${vcffilename}_pruned -exclude ${savedir}/${vcffilename}_indep.prune.out
+wc -l ${savedir}/*.bim ${savedir}/*_pruned.bim
+plink -bfile ${savedir}/${vcffilename}_pruned --aec --recode vcf-iid bgz --out ${savedir}/${vcffilename}_final.vcf.gz
+python3 ${scriptsdir}/vcf2phylip.py -i ${savedir}/${vcffilename}_final.vcf.gz --output-folder ${savedir}
 cd ${savedir}
-#iqtree2 -s varsitesALL_nolow_nofst_nomiss_thin100_final.min4.phy  -m GTR+ASC -T AUTO --threads-max 8 -st DNA -B 1000 -alrt 1000 -seed 12345 -bnni
-iqtree2 -s varsitesALL_nolow_nofst_nomiss_thin100_final.min4.phy.varsites.phy -m GTR+ASC -T AUTO --threads-max 8 -alrt 1000 -st DNA -B 1000 -seed 12345 -bnni
+iqtree2 -s ${vcffilename}_final.min4.phy  -m GTR+ASC -T AUTO --threads-max 8 -st DNA -B 1000 -alrt 1000 -seed 12345 -bnni
+iqtree2 -s ${vcffilename}_final.min4.phy.varsites.phy -m GTR+ASC -T AUTO --threads-max 8 -alrt 1000 -st DNA -B 1000 -seed 12345 -bnni
