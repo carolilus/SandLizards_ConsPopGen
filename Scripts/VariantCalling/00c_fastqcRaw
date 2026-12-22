@@ -1,16 +1,4 @@
 #!/bin/bash -l
-#SBATCH -A naiss2025-5-588
-#SBATCH -p shared
-#SBATCH -J fastqc48
-#SBATCH --output=logs/%x_%j.out
-#SBATCH --array=1-47
-#SBATCH -t 01:00:00
-#SBATCH --mem=4G
-#SBATCH -n 2
-#SBATCH --ntasks=1
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
-
 
 # =====================================================================
 # 1. INITIALIZATION AND SETUP
@@ -19,7 +7,6 @@ module load fastqc/0.12.1
 outdir="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/RawFastQc47"
 mkdir -p ${outdir}
 
-#SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/Samples_Used" 
 MAP_FILE="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/map47.txt" 
 BASE_PATH="/cfs/klemming/projects/snic/naiss2024-6-261/RawData/Lacerta_agilis/X208SC26015995-Z01-F001"
 
