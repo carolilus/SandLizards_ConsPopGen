@@ -1,0 +1,66 @@
+#!/bin/bash -l
+#SBATCH -A naiss2026-4-524
+#SBATCH -J rohhet_bcftools
+#SBATCH --output=logs/bcfhet/%x_%j.out
+#SBATCH -p shared
+#SBATCH -t 03:00:00
+#SBATCH --mem=4G
+#SBATCH -c 2
+#SBATCH --array=1-18
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com  
+#BCF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint160/bcftools_filtering_steps/allsites160_filtered_pass_GQ20_biallelic.bcf
+BCF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint44s12/final_vcfs/bysp/Lchersonensis.allsitesEU_filtered_pass_GQ20_biallelic.bcf
+SAVEDIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ROHeu/bcftools_het
+BEDDIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ROHeu/Lchersonensis
+mkdir -p ${SAVEDIR}
+ml bcftools/1.20
+cd ${SAVEDIR}
+#echo "Unmasked:"
+#bcftools view -s YST_S29 $BCF -Ou | \
+#bcftools query -f '[%GT]\n' | grep -v '\.' | wc -l
+
+#echo "Masked:"
+#bcftools view -s YST_S29 -T ^prova.fixed $BCF -Ou | \
+#bcftools query -f '[%GT]\n' | grep -v '\.' | wc -l
+
+#echo "Inside ROH:"
+#bcftools view -s YST_S29 -R prova.fixed $BCF -Ou | \
+#bcftools query -f '[%GT]\n' | grep -v '\.' | wc -l
+#SAMPLES=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/samples160.txt
+SAMPLES=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint44s12/popnames/Lchersonensis.txt
+sample=$(sed -n "${SLURM_ARRAY_TASK_ID}p" $SAMPLES)
+bed=$BEDDIR/RoH_position_${sample}.bed
+
+if [ ! -s "$bed" ]; then
+  echo "WARNING missing BED for $sample"
+fi
+#echo -e "sample\thet\thom\tgenotyped\thet_rate\tmissing"
+
+# Create a temporary, strictly formatted 3-column tab-delimited BED file
+tmp_bed="${SAVEDIR}/${sample}_tmp_bcftools.bed"
+awk '{print $1"\t"$2"\t"$3}' "$bed" > "$tmp_bed"
+
+bcftools view -s $sample -T ^$tmp_bed $BCF -Ou |
+bcftools query -f '[%GT]\n' |
+awk -v s="$sample" '
+{
+  # count missing
+  if ($0 ~ /\./) {
+    missing++
+    next
+  }
+
+  split($0,a,/[\/|]/)
+
+  if (a[1]==a[2]) hom++
+  else het++
+
+  genotyped++
+}
+END {
+  if (genotyped > 0)
+    printf "%s\t%d\t%d\t%d\t%.6f\t%d\n", s, het, hom, genotyped, het/genotyped, missing
+  else
+    printf "%s\tNA\tNA\t0\tNA\t%d\n", s, missing
+}' > ${sample}_bt_het_2Mb

@@ -1,0 +1,46 @@
+#!/bin/bash -l
+#SBATCH -A naiss2026-4-524
+#SBATCH -J rohhet_bcftools
+#SBATCH --output=logs/roh/%x_%j.out
+#SBATCH -p shared
+#SBATCH -t 03:00:00
+#SBATCH --mem=5G
+#SBATCH -c 2
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+ml bcftools/1.20
+ml bedtools
+# INPUTS
+#BCF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint160/bcftools_filtering_steps/allsites160_filtered_pass_GQ20_biallelic.bcf
+SAMPLES=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/samples160.txt
+ROH_DIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ROH160
+
+sample=$(sed -n "${SLURM_ARRAY_TASK_ID}p" $SAMPLES)
+#sample=$1
+bed=${ROH_DIR}/RoH_position_${sample}.bed
+
+# clean BED 
+if [ -s "$bed" ]; then
+    sort -k1,1 -k2,2n "$bed" | bedtools merge > tmp && mv tmp "$bed"
+    region_opt="-T ^$bed"
+else
+    region_opt=""
+fi
+echo "cleaned the bed"
+OUT=${ROH_DIR}/het_${sample}.tsv
+
+bcftools view -s $sample $region_opt $BCF --threads 2 -Ou |
+bcftools query -f '[%GT]\n' |
+grep -vE '\./\.|\.\|\.' |
+awk -v s=$sample '
+  /0[\/|][1-9]|[1-9][\/|]0|[1-9][\/|][1-9]/ {het++}
+  /0[\/|]0|[1-9][\/|][1-9]/ {hom++}
+  {total++}
+  END {
+    if (total>0)
+      print s"\t"het"\t"hom"\t"total"\t"het/total"\t"hom/total
+    else
+      print s"\tNA\tNA\t0\tNA\tNA"
+  }
+' > $OUT

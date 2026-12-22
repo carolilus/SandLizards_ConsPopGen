@@ -1,0 +1,132 @@
+#! /bin/bash -l
+#SBATCH -A naiss2026-4-524
+#SBATCH -J rohhet
+#SBATCH --output=logs/roh/%x_%j.out
+#SBATCH -p shared
+#SBATCH -t 5:00:00
+#SBATCH --mem=70G
+#SBATCH -c 4
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+### To obtain Runs of Homozygosity using bcftools and plink and calculate the FROH for each sample (inbreeding coefficient)
+
+ml bcftools/1.20
+ml plink
+ml parallel
+RoH_size_num=2000000
+RoH_size_nam=2Mb
+# VCF file with variant and invariant sites needs to be declared; this has been filtered to exclude sites with any missing genotypes and is used for RoH estimation
+VCF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint160/final_vcfs/allsites160_nomiss.vcf.gz
+# BCF file with variant and invariant sites needs to be declared; this contains also sites, including those with missing genotypes, and is used for Heterozygosity estimation
+BCF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint160/bcftools_filtering_steps/allsites160_filtered_pass_GQ20_biallelic.bcf
+# Samples' names
+samples_list=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/samples160.txt
+ROH=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ROH160/roh.pseudo.qual.${RoH_size_nam}
+
+SAVEDIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ROH160
+
+cd ${SAVEDIR}
+
+#### Heterozygosity - genome-wide (remove outgroup)
+plink --bcf ${BCF} -aec --double-id --make-bed --out final.all.plink
+echo "1.Converted to plink"
+plink -bfile final.all.plink -aec --double-id  --het --out het
+echo "2.Calculated het"
+plink -bfile final.all.plink -aec --double-id  --missing --out miss
+echo "3.Calculated miss"
+
+#collect output in one file
+Het_sum_geno="heterozygosity_summary_genomewide.tsv"
+echo -e "Sample\tNumberVariableSites\tObservedHomozygous\tMissingSites\tGenotypedSites" > "$Het_sum_geno"
+paste \
+  <(awk 'NR>1 {print $1 "\t" $5 "\t" $3}' het.het) \
+  <(awk 'NR>1 {print $4 "\t" $5}' miss.imiss) \
+>> "$Het_sum_geno"
+
+echo "Summary written to $Het_sum_geno"
+
+#### Heterozygosity - outside of RoHs for each individual
+#Continue with the output of BCFTOOLS to identify RoHs for each individual (create .bed file) and use this to exclude from plink het step
+
+
+# 1) Create empty BED files for all samples
+while read -r sample; do
+    [ -z "$sample" ] && continue
+    : > "RoH_position_${sample}.bed"
+done < "$samples_list"
+# 2) Fill BED files where ROH data exist
+awk -v samples="$samples_list" ' BEGIN {
+    while ((getline < samples) > 0) {
+        gsub(/\r/, "", $0)
+        keep[$0] = 1
+    }
+    close(samples)
+}
+NR <= 3 { next }
+($2 in keep) {
+  outfile = "RoH_position_" $2 ".bed"
+   print $3, $4, $5, $2 >> outfile
+}
+' "$ROH"
+
+### now run Plink for each sample
+cat ${samples_list} | parallel -j 2 \
+'echo "{0} {0}" > tmp_{}.txt; plink -bfile final.all.plink --keep tmp_{}.txt -aec --double-id --exclude range RoH_position_{}.bed --het --out het_{} --memory 55000; rm tmp_{}.txt'
+
+cat "${samples_list}" | parallel -j 2 \
+'echo "{0} {0}" > tmp_{}.txt; plink --bfile final.all.plink --keep tmp_{}.txt --allow-extra-chr --double-id --exclude range RoH_position_{}.bed --missing --out miss_{} --memory 55000; rm tmp_{}.txt'
+# Then collect sample-specific data from all generated Plink outputs
+
+echo "YST_S29 YST_S29" > tmp_YST_S29.txt
+
+# 2. Run the PLINK command
+plink --bfile final.all.plink \
+      --keep tmp_YST_S29.txt \
+      --allow-extra-chr \
+      --double-id \
+      --exclude range RoH_position_YST_S29.bed \
+      --missing \
+      --out miss_YST_S29 \
+      --memory 55000
+
+# 3. Clean up the temp file
+rm tmp_YST_S29.txt
+
+Het_sum_nonRoH="heterozygosity_summary_nonRoH_${RoH_size_nam}.tsv"
+echo -e "Sample\tNumberVariableSites\tObservedHomozygous\tMissingSites\tGenotypedSites" > "$Het_sum_nonRoH"
+
+while read -r sample; do
+   [ -z "$sample" ] && continue
+
+    MISS_FILE="miss_${sample}.imiss"
+    HET_FILE="het_${sample}.het"
+
+   if [ ! -f "$MISS_FILE" ] || [ ! -f "$HET_FILE" ]; then
+       echo "WARNING: Missing files for sample $sample, skipping"
+       continue
+    fi
+
+# NumberVariableSites: from het file, column 5 ("N(NM)"), row matching sample
+    VAR_SITES=$(awk -v col=5 -v samp="$sample" 'NR>1 && $1==samp {print $col}' "$HET_FILE")
+
+#ObservedHomozygous: from het file, column 3 ("O(HOM)"), row matching sample
+    OBS_HOM=$(awk -v col=3 -v samp="$sample" 'NR>1 && $1==samp {print $col}' "$HET_FILE")
+
+    # MissingSites: from miss file, column 4 ("N_MISS"), row matching sample
+    N_MISS=$(awk -v col=4 -v samp="$sample" 'NR>1 && $1==samp {print $col}' "$MISS_FILE")
+
+    # GenotypedSites: from miss file, column 5 ("N_GENO"), row matching sample
+    N_GENO=$(awk -v col=5 -v samp="$sample" 'NR>1 && $1==samp {print $col}' "$MISS_FILE")
+    echo -e "${sample}\t${VAR_SITES}\t${OBS_HOM}\t${N_MISS}\t${N_GENO}" >> "$Het_sum_nonRoH"
+
+done < "$samples_list"
+
+echo "Summary written to $Het_sum_nonRoH"
+
+#remove intermediate files 
+#rm het_*
+#rm miss_*
+#rm RoH_position_*.bed
+
+echo "All done"
