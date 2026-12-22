@@ -1,18 +1,4 @@
 #!/bin/bash -l
-#SBATCH -A naiss2025-5-588
-#SBATCH -p shared
-#SBATCH -J combine
-#SBATCH --output=logs/%x_%j.out
-#SBATCH -t 10:00:00
-#SBATCH --mem-per-cpu=850M
-#SBATCH --cpus-per-task=40
-#SBATCH -N 1
-#SBATCH -n 1
-#SBATCH --array=1-47
-#SBATCH --ntasks=1
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
-
 # =====================================================
 # SETUP
 # =====================================================
