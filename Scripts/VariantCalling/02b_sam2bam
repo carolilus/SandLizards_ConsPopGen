@@ -1,14 +1,5 @@
 #! /bin/bash -l
-#SBATCH -A naiss2025-5-588
-#SBATCH -p shared
-#SBATCH -n 1
-#SBATCH --ntasks=1
-#SBATCH --cpus-per-task=
-#SBATCH --mem=
-#SBATCH --array=1-114
-#SBATCH --output=logs/sam2bam/%x_%j.out
-#SBATCH -J xsam2bam
-#SBATCH -t 20:00:00
+
 #SAMPLE=$1
 #reference=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ref/GCF_009819535.1_rLacAgi1.pri_genomic.fa
 SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/samples114.txt" 
