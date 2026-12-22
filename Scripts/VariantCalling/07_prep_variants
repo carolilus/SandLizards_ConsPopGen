@@ -1,13 +1,4 @@
 #!/bin/bash -l
-#SBATCH -A naiss2026-4-524
-#SBATCH -J prep
-#SBATCH --output=logs/prep/%x_%j.out
-#SBATCH -p shared
-#SBATCH -t 9:00:00
-#SBATCH --mem=10G
-#SBATCH -n 1
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
 
 # prepare variants for PCA, ADMIXTURE, TREE, PURGING where only VARIANT SITES are needed.
 set -euo pipefail
