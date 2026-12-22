@@ -1,14 +1,4 @@
 #! /bin/bash -l
-#SBATCH -A naiss2026-4-524
-#SBATCH -J rohhet
-#SBATCH --output=logs/roh/%x_%j.out
-#SBATCH -p shared
-#SBATCH -t 5:00:00
-#SBATCH --mem=70G
-#SBATCH -c 4
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
-
 ### To obtain Runs of Homozygosity using bcftools and plink and calculate the FROH for each sample (inbreeding coefficient)
 
 ml bcftools/1.20
