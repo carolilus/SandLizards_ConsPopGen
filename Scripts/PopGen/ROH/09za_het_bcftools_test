@@ -1,13 +1,4 @@
 #!/bin/bash -l
-#SBATCH -A naiss2026-4-524
-#SBATCH -J rohhet_bcftools
-#SBATCH --output=logs/roh/%x_%j.out
-#SBATCH -p shared
-#SBATCH -t 03:00:00
-#SBATCH --mem=5G
-#SBATCH -c 2
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
 
 ml bcftools/1.20
 ml bedtools
