@@ -1,0 +1,82 @@
+#!/bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -p shared
+#SBATCH -J fastqc48
+#SBATCH --output=logs/%x_%j.out
+#SBATCH --array=1-47
+#SBATCH -t 01:00:00
+#SBATCH --mem=4G
+#SBATCH -n 2
+#SBATCH --ntasks=1
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+
+# =====================================================================
+# 1. INITIALIZATION AND SETUP
+# =====================================================================
+module load fastqc/0.12.1
+outdir="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/RawFastQc47"
+mkdir -p ${outdir}
+
+#SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/Samples_Used" 
+MAP_FILE="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/map47.txt" 
+BASE_PATH="/cfs/klemming/projects/snic/naiss2024-6-261/RawData/Lacerta_agilis/X208SC26015995-Z01-F001"
+
+LINE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${MAP_FILE})
+SAMPLE=$(echo $LINE | awk '{print $1}')
+RELATIVE_PATH=$(echo $LINE | awk '{print $2}')
+datadir="${BASE_PATH}/${RELATIVE_PATH}"
+
+
+# Read the specific sample for this array task
+#SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${SAMPLE_LIST})
+#datadir="/cfs/klemming/projects/snic/naiss2024-6-261/RawData/Lacerta_agilis/X204SC24072160-Z01-F001_01/01.RawData"
+
+# =====================================================================
+# 2. LOCATE INPUT FILES 
+# =====================================================================
+
+echo "Running FastQC for ${SAMPLE}..."
+
+# Check source directory exists
+if [ ! -d "${datadir}" ]; then
+    echo "ERROR: Source directory ${datadir} does not exist"
+    exit 1
+fi
+
+# 1. Search for combined files first
+shopt -s nullglob
+combined1=("${datadir}/${SAMPLE}"*combined*_1.fq.gz)
+combined2=("${datadir}/${SAMPLE}"*combined*_2.fq.gz)
+shopt -u nullglob
+
+if [[ ${#combined1[@]} -eq 1 ]]; then
+    file1="${combined1[0]}"
+    file2="${combined2[0]}"
+    echo "Using COMBINED files for ${SAMPLE}"
+else
+    # 2. If no combined files, look for single lane files
+    shopt -s nullglob
+    file1_list=("${datadir}/${SAMPLE}"*_1.fq.gz)
+    file2_list=("${datadir}/${SAMPLE}"*_2.fq.gz)
+    shopt -u nullglob
+
+    if [[ ${#file1_list[@]} -eq 1 ]]; then
+        file1="${file1_list[0]}"
+        file2="${file2_list[0]}"
+        echo "Using SINGLE LANE files for ${SAMPLE}"
+    else
+        echo "ERROR: Could not resolve input files for ${SAMPLE}."
+        echo "Found ${#file1_list[@]} files matching *_1.fq.gz"
+        exit 1
+    fi
+fi
+# =====================================================================
+# 3. RUN fastqc
+# =====================================================================
+
+fastqc -t 2 -o $outdir ${file1} ${file2}
+ 
+echo "FastQC on ${SAMPLE} done"
+

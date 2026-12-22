@@ -1,0 +1,42 @@
+#! /bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -p shared
+#SBATCH -n 1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=
+#SBATCH --mem=
+#SBATCH --array=1-114
+#SBATCH --output=logs/sam2bam/%x_%j.out
+#SBATCH -J xsam2bam
+#SBATCH -t 20:00:00
+#SAMPLE=$1
+#reference=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ref/GCF_009819535.1_rLacAgi1.pri_genomic.fa
+SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/samples114.txt" 
+SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${SAMPLE_LIST})
+
+DATADIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNPcalling114/${SAMPLE}/mapping
+
+ml sambamba
+ml samtools/1.20
+# sam to bam
+date
+echo " Processing ${SAMPLE}"
+samtools addreplacerg \
+  -r "ID:1708" -r "LB:1708" -r "PL:ILLUMINA" -r "PU:386" -r "SM:${SAMPLE}" \
+  -O bam ${DATADIR}/${SAMPLE}_pair.sam | \
+sambamba sort -t 32 -m 64G -o ${DATADIR}/${SAMPLE}_pair.bam /dev/stdin
+date
+echo "paired done"
+samtools addreplacerg \
+  -r "ID:1708" -r "LB:1708" -r "PL:ILLUMINA" -r "PU:386" -r "SM:${SAMPLE}" \
+  -O bam ${DATADIR}/${SAMPLE}_unpair_1.sam | \
+sambamba sort -t 32 -m 64G -o ${DATADIR}/${SAMPLE}_unpair_1.bam /dev/stdin
+date
+echo "unpaired_1 done"
+samtools addreplacerg \
+  -r "ID:1708" -r "LB:1708" -r "PL:ILLUMINA" -r "PU:386" -r "SM:${SAMPLE}" \
+  -O bam ${DATADIR}/${SAMPLE}_unpair_2.sam | \
+sambamba sort -t 32 -m 64G -o ${DATADIR}/${SAMPLE}_unpair_2.bam /dev/stdin
+date
+echo "unpaired_2 done"
+echo "${SAMPLE} done"

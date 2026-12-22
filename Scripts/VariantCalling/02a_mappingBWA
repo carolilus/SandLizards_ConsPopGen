@@ -1,0 +1,41 @@
+#! /bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -p shared
+#SBATCH -n 1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=64
+#SBATCH --mem-per-cpu=850M
+#SBATCH --array=1-114
+#SBATCH --output=logs/mapping114/%x_%j.out
+#SBATCH -J mapping
+#SBATCH -t 50:00:00
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+date
+
+module load bwa/0.7.17
+module load samtools/1.20
+
+SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/samples114.txt" 
+sample=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${SAMPLE_LIST})
+
+reference=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ref/GCF_009819535.1_rLacAgi1.pri_genomic.fa
+datadir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNPcalling114/${sample}/trimReads
+outdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNPcalling114/${sample}/mapping
+
+mkdir -p ${outdir}
+echo "Processing ${sample} ongoing..."
+bwa mem -M -t 16 ${reference} \
+    ${datadir}/${sample}_trim_1.fq.gz  ${datadir}/${sample}_trim_2.fq.gz > ${outdir}/${sample}_pair.sam
+echo "First set of ${sample} completed..."
+bwa mem -M -t 16 ${reference} \
+    ${datadir}/${sample}_trim_unpair1.fq.gz > ${outdir}/${sample}_unpair_1.sam
+echo "Second set of ${sample} completed..."
+bwa mem -M -t 16 ${reference} \
+    ${datadir}/${sample}_trim_unpair2.fq.gz > ${outdir}/${sample}_unpair_2.sam
+echo "Third set of ${sample} completed..."
+
+if samtools quickcheck *.sam > /dev/null 2>&1; then
+    echo "Mapping ${sample} done"
+else echo "${sample} failed"
+fi

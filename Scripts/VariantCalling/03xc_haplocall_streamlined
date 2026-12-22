@@ -1,0 +1,52 @@
+#! /bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -p shared
+#SBATCH -n 1
+#SBATCH --ntasks=1
+#SBATCH --array=1-44
+#SBATCH --cpus-per-task=50
+#SBATCH --output=logs/44haplocall/%x_%j_%a.out
+#SBATCH -J haplocall44
+#SBATCH -t 20:00:00
+#SBATCH --mail-type=FAIL,TIME_LIMIT
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+
+### CALLS VARIANT AND INVARIANT SITES ###
+# Load GATK module
+module load gatk/4.5.0.0
+SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/samples44.txt"
+SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${SAMPLE_LIST})
+#SAMPLE=$1
+# Define directories
+DATADIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNPcalling47/${SAMPLE}/mapping
+SAVEDIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNPcalling47/${SAMPLE}/haplocall
+REF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ref/GCF_009819535.1_rLacAgi1.pri_genomic.fa
+
+# Create output directory
+mkdir -p $SAVEDIR
+
+CHRS=("NC_046312.1" "NC_046313.1" "NC_046314.1" "NC_046315.1" "NC_046316.1" \
+      "NC_046317.1" "NC_046318.1" "NC_046319.1" "NC_046320.1" "NC_046321.1" \
+      "NC_046322.1" "NC_046323.1" "NC_046324.1" "NC_046325.1" "NC_046326.1" \
+      "NC_046327.1" "NC_046328.1" "NC_046329.1")
+echo "Processing sample ${SAMPLE}"
+for ((i=0; i<${#CHRS[@]}; i+=5)); do
+    for j in {0..4}; do
+        idx=$((i + j))
+        if [ $idx -lt ${#CHRS[@]} ]; then
+            CHROM=${CHRS[$idx]}
+            gatk --java-options "-Xmx8g" HaplotypeCaller \
+            -R $REF \
+            -I ${DATADIR}/${SAMPLE}_final.bam \
+            -L $CHROM \
+            -ERC BP_RESOLUTION \
+            --output-mode EMIT_ALL_CONFIDENT_SITES \
+            -O ${SAVEDIR}/${SAMPLE}_${CHROM}.g.vcf.gz &
+            #gatk IndexFeatureFile -I ${SAVEDIR}/${SAMPLE}_${CHROM}.g.vcf.gz
+        fi
+    done
+    wait # This waits for the batch of 5 to finish before starting the next 5
+done
+
+echo "Variant calling done for sample ${SAMPLE}"

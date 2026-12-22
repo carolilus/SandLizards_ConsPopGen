@@ -1,0 +1,113 @@
+#!/bin/bash -l
+#SBATCH -A naiss2026-4-524
+#SBATCH -J gather
+#SBATCH --output=logs/eugather/%x_%j.out
+#SBATCH -p shared
+#SBATCH -n 1
+#SBATCH -t 24:00:00
+#SBATCH --mem=8G
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+# gather all filtered chromosomes (invar + var) 
+
+# Load modules
+module load bcftools/1.20
+module load gatk/4.5.0.0
+ml vcftools
+PICARD_HOME=/pdc/software/eb/software/picard/2.25.5
+
+# Directories
+datadir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/final_chrs
+filtdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/bcftools_filtering_steps
+savedir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/final_vcfs
+SAMPLES=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/toRemove.txt
+mkdir -p ${filtdir}
+mkdir -p ${savedir}
+
+date
+echo "VCFs --- The Gathering"
+
+# java -jar $PICARD_HOME/picard.jar GatherVcfs \
+#   -O ${filtdir}/allsitesALL_filtered.vcf.gz \
+#   -I ${datadir}/NC_046312.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046313.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046314.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046315.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046316.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046317.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046318.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046319.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046320.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046321.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046322.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046323.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046324.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046325.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046326.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046327.1_filtered.vcf.gz\
+#   -I ${datadir}/NC_046328.1_filtered.vcf.gz \
+#   -I ${datadir}/NC_046329.1_filtered.vcf.gz
+
+# # Index merged file (.tbi)
+# gatk IndexFeatureFile -I ${filtdir}/allsitesALL_filtered.vcf.gz
+# # Index (.csi)
+# bcftools index ${filtdir}/allsitesALL_filtered.vcf.gz
+
+# date
+# echo "Gathered and indexed"
+
+# # Keep only PASS (or .) records
+# bcftools view "${filtdir}/allsitesALL_filtered.vcf.gz" -f 'PASS,.' -Ob -o "${filtdir}/allsitesALL_filtered_pass.bcf"
+# bcftools index "${filtdir}/allsitesALL_filtered_pass.bcf"
+
+# date
+# echo "Kept PASS variants"
+
+# # Genotype quality filter: set genotypes with GQ<20 to missing (SAMPLE -> .)
+# bcftools filter -S . -e 'FMT/GQ<20' "${filtdir}/allsitesALL_filtered_pass.bcf" -Ob -o "${filtdir}/allsitesALL_filtered_pass_GQ20.bcf"
+# bcftools index "${filtdir}/allsitesALL_filtered_pass_GQ20.bcf"
+
+# date
+# echo "Applied GQ>=20 filtering"
+
+# # Remove multiallelic sites (keep AT MOST 2 alleles)
+# bcftools view -M2 "${filtdir}/allsitesALL_filtered_pass_GQ20.bcf" -Ob -o "${filtdir}/allsitesALL_filtered_pass_GQ20_biallelic.bcf"
+# bcftools index "${filtdir}/allsitesALL_filtered_pass_GQ20_biallelic.bcf"
+
+# #date
+# #echo "Removed multiallelic sites"
+
+
+bcftools view -S ^${SAMPLES} ${filtdir}/allsitesALL_filtered_pass_GQ20_biallelic.bcf -Ob -o ${filtdir}/allsitesALL_filtered_pass_GQ20_biallelic_nolow.bcf
+bcftools index ${savedir}/allsitesALL_filtered_pass_GQ20_biallelic_nolow.bcf
+
+vcftools --bcf ${filtdir}/allsitesALL_filtered_pass_GQ20_biallelic_nolow.bcf --missing-indv --out ${filtdir}/allsitesALL_filtered_pass_GQ20_biallelic_nolow
+
+#date
+#echo "Calculated individual missingness"
+
+# exclude sites for which expression is TRUE
+bcftools filter -e 'F_MISSING > 0' "${filtdir}/allsitesALL_filtered_pass_GQ20_biallelic_nolow.bcf" -Oz -o "${savedir}/allsitesALL_nomiss_nolow.vcf.gz"
+bcftools stats "${savedir}/allsitesALL_nomiss_nolow.vcf.gz" > "${savedir}/allsitesALL_nomiss_nolow.stats"
+bcftools index -t "${savedir}/allsitesALL_nomiss_nolow.vcf.gz"
+
+#date
+#echo "first missingness done"
+
+#bcftools filter -e 'F_MISSING > 0.1' "${filtdir}/allsites160_filtered_pass_GQ20_biallelic.bcf" -Oz -o "${savedir}/allsites160_10miss.vcf.gz"
+#bcftools stats "${savedir}/allsites160_10miss.vcf.gz" > "${savedir}/allsites160_10miss.stats"
+#bcftools index -t "${savedir}/allsites160_10miss.vcf.gz"
+
+date
+#echo "second missingness done"
+
+#bcftools filter -e 'F_MISSING > 0.2' "${filtdir}/allsites160_filtered_pass_GQ20_biallelic.bcf" -Oz -o "${savedir}/allsites160_20miss.vcf.gz"
+#bcftools stats "${savedir}/allsites160_20miss.vcf.gz" > "${savedir}/allsites160_20miss.stats"
+#bcftools index -t "${savedir}/allsites160_20miss.vcf.gz"
+
+#date
+#echo "third missingness done"
+echo "Final allsites VCF, 0% missingness: ${savedir}/allsitesALL_nomiss_nolow.vcf.gz"
+#echo "Final allsites VCF, <10% missingness: ${savedir}/allsites160_10miss.vcf.gz"
+#echo "Final allsites VCF, <20% missingness: ${savedir}/allsites160_20miss.vcf.gz"

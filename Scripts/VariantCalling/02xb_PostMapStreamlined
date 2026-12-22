@@ -1,0 +1,65 @@
+#! /bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -p shared
+#SBATCH -n 1
+#SBATCH --cpus-per-task=32      
+#SBATCH --mem=110G               
+#SBATCH --array=1-46
+#SBATCH --output=logs/47postmap/%x_%j.out
+#SBATCH -J xpostmap
+#SBATCH -t 10:00:00             
+
+# Setup
+#SAMPLE=$1
+PICARD_HOME=/pdc/software/eb/software/picard/2.25.5 
+SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/samples47-1.txt" 
+SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${SAMPLE_LIST})
+DATADIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNPcalling47/${SAMPLE}/mapping
+THREADS=32
+MEM_G=80  # Leave a few GB for the system
+
+module load samtools/1.20
+module load sambamba
+
+echo "===== Processing sample: ${SAMPLE} ====="
+date
+
+# 1. Merge & Sort
+echo "Merging and Sorting..."
+sambamba sort -t ${THREADS} -p -m ${MEM_G}G \
+    -o ${DATADIR}/${SAMPLE}_sorted.bam \
+    ${DATADIR}/${SAMPLE}_pair.bam \
+    ${DATADIR}/${SAMPLE}_unpair_1.bam \
+    ${DATADIR}/${SAMPLE}_unpair_2.bam
+
+# 2. Mark Duplicates 
+echo "Marking duplicates..."
+sambamba markdup -t ${THREADS} -p --tmpdir=${DATADIR} \
+    ${DATADIR}/${SAMPLE}_sorted.bam \
+    ${DATADIR}/${SAMPLE}_marked.bam
+
+# 3. Add Read Groups & Final Indexing
+echo "Adding read groups..."
+java -Xmx50G -jar $PICARD_HOME/picard.jar AddOrReplaceReadGroups \
+    -I ${DATADIR}/${SAMPLE}_marked.bam \
+    -O ${DATADIR}/${SAMPLE}_final.bam \
+    -RGID ${SAMPLE} -RGLB lib1 -RGPL ILLUMINA -RGPU unit1 -RGSM ${SAMPLE} \
+    -CREATE_INDEX true
+
+# 4. Statistics 
+echo "Generating stats..."
+samtools flagstat -@ ${THREADS} ${DATADIR}/${SAMPLE}_final.bam > ${DATADIR}/${SAMPLE}_MappingStats.txt &
+samtools depth -a ${DATADIR}/${SAMPLE}_final.bam | \
+  awk -v ind="${SAMPLE}" '{sum+=$3} END {print ind, "Average =", sum/NR}' \
+  > ${DATADIR}/${SAMPLE}_DepthStats.txt &
+
+wait # Wait for stats to finish
+
+# 5. Cleanup
+#echo "Cleaning up..."
+rm ${DATADIR}/${SAMPLE}_sorted.bam
+rm ${DATADIR}/${SAMPLE}_marked.bam
+rm ${DATADIR}/${SAMPLE}_marked.bam.bai
+
+echo "===== ${SAMPLE} complete! ====="
+date

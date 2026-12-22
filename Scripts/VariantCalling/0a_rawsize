@@ -1,0 +1,18 @@
+#!/bin/bash -l
+DIR=/cfs/klemming/projects/snic/naiss2024-6-261/RawData/Lacerta_agilis/X204SC24072160-Z01-F001_01/01.RawData/
+cd $DIR
+for sample_path in ./*; do
+    if [ -d "$sample_path" ]; then
+        # Get just the folder name
+        sample=$(basename "$sample_path")
+        
+        # Calculate size of files inside that folder starting with the sample name
+        size=$(du -hc "$sample/${sample}_MKD"* 2>/dev/null | tail -n 1 | cut -f1)
+        
+        # If size is empty (no files found), set it to 0 or N/A
+        size=${size:-"0"}
+
+        # Print the output in columns
+        printf "%-20s %-10s\n" "$sample" "$size"
+    fi
+done

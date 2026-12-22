@@ -1,0 +1,10 @@
+#! /bin/bash -l
+
+module load samtools
+samtools faidx GCF_009819535.1_rLacAgi1.pri_genomic.fna
+
+module load bwa
+bwa index GCF_009819535.1_rLacAgi1.pri_genomic.fna
+
+PICARD_HOME=/pdc/software/eb/software/picard/2.25.5
+java -Xmx16g -jar $PICARD_HOME/picard.jar CreateSequenceDictionary R=GCF_009819535.1_rLacAgi1.pri_genomic.fna O=GCF_009819535.1_rLacAgi1.pri_genomic.dict

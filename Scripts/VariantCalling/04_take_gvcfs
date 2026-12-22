@@ -1,0 +1,28 @@
+#!/bin/bash -l
+chrom_list=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/chr.txt
+
+outgdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/NewPolarization/SNPcalling
+swe1dir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNP_calling/data
+base=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia
+chrom_list=$base/Scripts/chr.txt
+ 
+outgdir=$base/NewPolarization/SNPcalling
+swe1dir=$base/SNP_calling/data
+swedir=$base/SNPcalling114
+eurodir=$base/SNPcalling47
+ 
+listdir=$base/GVCFdir/all
+mkdir -p "$listdir"
+ 
+# the extra test keeps the last line even if it has no newline
+while read -r chr; do
+       list=$listdir/GVCFs_${chr}.list
+ 
+    ls -1 "$swe1dir"/*/snpcall_roh/*_"${chr}".g.vcf.gz \
+          "$outgdir"/*/haplocall/*_"${chr}".g.vcf.gz \
+          "$swedir"/*/haplocall/*_"${chr}".g.vcf.gz \
+          "$eurodir"/*/haplocall/*_"${chr}".g.vcf.gz > "$list"
+ 
+    echo "$chr: $(wc -l < "$list") GVCFs"
+ 
+done < "$chrom_list"

@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# Files containing samples and chromosomes
+DATADIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts
+samples_file=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/samples44.txt
+chromosomes_file="chr.txt"
+output_task_list=samples44_chrs.txt
+
+# Clear the task list file if it exists
+> $output_task_list
+
+# Generate the task list
+while read sample; do
+  while read chr; do
+    echo "${sample} ${chr}" >> ${DATADIR}/$output_task_list
+  done < ${DATADIR}/$chromosomes_file
+done < $samples_file
+
+echo "Task list created: $output_task_list"

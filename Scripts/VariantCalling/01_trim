@@ -1,0 +1,132 @@
+#!/bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -J trim48
+#SBATCH -p shared
+#SBATCH -n 8                
+#SBATCH --mem=8G           
+#SBATCH -t 05:00:00         
+#SBATCH --array=1-48
+#SBATCH --output=logs/trim/%x_%j_%a.out
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+# =====================================================================
+# 1. INITIALIZATION AND SETUP
+# =====================================================================
+module load trimmomatic/0.39
+
+#MAP_FILE="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/map47.txt" 
+SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/samples48.txt"
+#BASE_PATH="/cfs/klemming/projects/snic/naiss2024-6-261/RawData/Lacerta_agilis/X208SC26015995-Z01-F001"
+BASE_PATH="/cfs/klemming/projects/snic/naiss2024-6-261/RawData/Lacerta_agilis/X204SC24072160-Z01-F001_01/01.RawData"
+# Extract the line
+#LINE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${MAP_FILE})
+
+# Parse
+SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${SAMPLE_LIST})
+
+#SAMPLE=$(echo $LINE | awk '{print $1}')
+#RELATIVE_PATH=$(echo $LINE | awk '{print $2}')
+
+# Combine into a full path
+#datadir="${BASE_PATH}/${RELATIVE_PATH}"
+datadir="${BASE_PATH}/${SAMPLE}"
+outdir="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNP_calling/data"
+# Create sample-specific directories
+mkdir -p ${outdir}/${SAMPLE}/trimReads
+
+# =====================================================================
+# 2. LOCATE INPUT FILES 
+# =====================================================================
+echo "Processing sample: ${SAMPLE}"
+
+# Check source directory exists
+if [ ! -d "${datadir}" ]; then
+    echo "ERROR: Source directory ${datadir} does not exist"
+    exit 1
+fi
+
+# 1. Search for combined files first
+shopt -s nullglob
+combined1=("${datadir}/${SAMPLE}"*combined*_1.fq.gz)
+combined2=("${datadir}/${SAMPLE}"*combined*_2.fq.gz)
+shopt -u nullglob
+
+if [[ ${#combined1[@]} -eq 1 ]]; then
+    file1="${combined1[0]}"
+    file2="${combined2[0]}"
+    echo "Using COMBINED files for ${SAMPLE}"
+else
+    # 2. If no combined files, look for single lane files
+    shopt -s nullglob
+    file1_list=("${datadir}/${SAMPLE}"*_1.fq.gz)
+    file2_list=("${datadir}/${SAMPLE}"*_2.fq.gz)
+    shopt -u nullglob
+
+    if [[ ${#file1_list[@]} -eq 1 ]]; then
+        file1="${file1_list[0]}"
+        file2="${file2_list[0]}"
+        echo "Using SINGLE LANE files for ${SAMPLE}"
+    else
+        echo "ERROR: Could not resolve input files for ${SAMPLE}."
+        echo "Found ${#file1_list[@]} files matching *_1.fq.gz"
+        exit 1
+    fi
+fi
+# =====================================================================
+# 3. RUN TRIMMOMATIC
+# =====================================================================
+TRIMMOMATIC_ROOT="/pdc/software/eb/software/trimmomatic/0.39"
+trimmomatic_jar="${TRIMMOMATIC_ROOT}/trimmomatic.jar"
+adapter_file="${TRIMMOMATIC_ROOT}/adapters/TruSeq3-PE.fa"
+
+echo "Running Trimmomatic..."
+java -jar ${trimmomatic_jar} PE \
+    -threads ${SLURM_NTASKS} \
+    -phred33 \
+    "${file1}" \
+    "${file2}" \
+    "${outdir}/${SAMPLE}/trimReads/${SAMPLE}_trim_1.fq.gz" \
+    "${outdir}/${SAMPLE}/trimReads/${SAMPLE}_trim_unpair1.fq.gz" \
+    "${outdir}/${SAMPLE}/trimReads/${SAMPLE}_trim_2.fq.gz" \
+    "${outdir}/${SAMPLE}/trimReads/${SAMPLE}_trim_unpair2.fq.gz" \
+    ILLUMINACLIP:"${adapter_file}":2:30:10 \
+    LEADING:3 \
+    TRAILING:3 \
+    SLIDINGWINDOW:4:15 \
+    MINLEN:70
+
+# =====================================================================
+# 4. VERIFY OUTPUTS
+# =====================================================================
+# Check output files
+output_files=(
+    "${outdir}/${SAMPLE}/trimReads/${SAMPLE}_trim_1.fq.gz"
+    "${outdir}/${SAMPLE}/trimReads/${SAMPLE}_trim_2.fq.gz"
+    "${outdir}/${SAMPLE}/trimReads/${SAMPLE}_trim_unpair1.fq.gz"
+    "${outdir}/${SAMPLE}/trimReads/${SAMPLE}_trim_unpair2.fq.gz"
+)
+
+all_good=true
+for file in "${output_files[@]}"; do
+    if [[ ! -s "${file}" ]]; then
+        echo "ERROR: Output file ${file} is missing or empty"
+        all_good=false
+    fi
+done
+
+if $all_good; then
+    echo "Output verification passed"
+else
+    echo "ERROR: One or more output files missing"
+    exit 1
+fi
+
+# =====================================================================
+# 5. FINALIZATION
+# =====================================================================
+date
+echo "Successfully completed trimming for ${SAMPLE}"
+echo "Output files:"
+ls -lh "${outdir}/${SAMPLE}/trimReads"
+echo "Job array ${SLURM_ARRAY_JOB_ID}, task ${SLURM_ARRAY_TASK_ID} finished"

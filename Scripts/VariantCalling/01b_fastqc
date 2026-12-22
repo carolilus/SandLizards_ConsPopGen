@@ -1,0 +1,32 @@
+#! /bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -p shared
+#SBATCH -n 1
+#SBATCH --ntasks=1
+#SBATCH --mem=4G
+#SBATCH --output=logs/fastqc/%x_%j_%a.out
+#SBATCH --array=1-114
+#SBATCH -J fastqc
+#SBATCH -t 01:00:00
+
+
+OUTDIR=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/NewPolarization/SNPcalling/${SAMPLE}
+DATADIR=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/NewPolarization/SNPcalling/${SAMPLE}/trimReads
+
+SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/samples47.txt" 
+
+# Read the specific sample for this array task
+SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${SAMPLE_LIST})
+
+module load fastqc/0.12.1
+
+
+
+fastqc -o ${OUTDIR}/fastqcTrim/ \
+       -f fastq \
+       -t 16 \
+       ${DATADIR}/${SAMPLE}_trim_1.fq.gz \
+       ${DATADIR}/${SAMPLE}_trim_2.fq.gz \
+       ${DATADIR}/${SAMPLE}_trim_unpair1.fq.gz \
+       ${DATADIR}/${SAMPLE}_trim_unpair2.fq.gz
+

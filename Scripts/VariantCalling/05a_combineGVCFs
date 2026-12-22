@@ -1,0 +1,40 @@
+#!/bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -J comb
+#SBATCH --output=logs/alljoin/%x_%j_%a.out
+#SBATCH -p shared
+#SBATCH -t 40:00:00
+#SBATCH --mem=25G
+#SBATCH -n 1
+#SBATCH --array=1-8
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+set -evo pipefail
+#Modules
+module load gatk/4.5.0.0
+module load bcftools/1.20
+
+# Define the variables
+chrom_list=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/chr.txt
+REF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ref/GCF_009819535.1_rLacAgi1.pri_genomic.fa
+listdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/GVCFdir/All
+OUTDIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/filtered_chrs
+mkdir -p ${OUTDIR}
+
+# Array the chromosomes
+chr=$(sed -n "${SLURM_ARRAY_TASK_ID}p" "$chrom_list")
+
+date
+echo "${chr}_in process"
+
+#Create the temporary directories:
+
+mkdir -p ${OUTDIR}/tmp_dir_comb_${chr}
+
+#Combination of GVFCs
+gatk --java-options "-Xmx38g" CombineGVCFs \
+-R ${REF} \
+-V ${listdir}/GVCFs_${chr}.list \
+-O ${OUTDIR}/${chr}.g.vcf.gz \
+--tmp-dir ${OUTDIR}/tmp_dir_comb_${chr}

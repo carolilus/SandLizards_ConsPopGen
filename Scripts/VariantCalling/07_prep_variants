@@ -1,0 +1,83 @@
+#!/bin/bash -l
+#SBATCH -A naiss2026-4-524
+#SBATCH -J prep
+#SBATCH --output=logs/prep/%x_%j.out
+#SBATCH -p shared
+#SBATCH -t 9:00:00
+#SBATCH --mem=10G
+#SBATCH -n 1
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+# prepare variants for PCA, ADMIXTURE, TREE, PURGING where only VARIANT SITES are needed.
+set -euo pipefail
+
+ml bcftools/1.20
+datadir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/bcftools_filtering_steps
+savedir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/final_vcfs
+SAMPLESEU=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/sampleseu.txt
+
+SAMPLESEUSP=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/samplesuesp.txt
+
+#----------------#
+#    Phylogeny   #  needs all lizards, only biallelic SNPs, thinned dataset, nomiss. Take out FST
+#----------------#
+# Keep ONLY biallelic snps
+# bcftools view -m2 -M2 -v snps ${datadir}/${starting_vcf} -Ob -o ${datadir}/varsitesALL_pass_GQ20_biall.bcf
+# bcftools index ${datadir}/varsitesALL_pass_GQ20_biall.bcf
+# date
+# echo "Kept only biallelic snps"
+
+# SAMPLES=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/Fredrikstad.txt
+# bcftools view -c1 -S ^${SAMPLES} ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow.bcf -Ob -o ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_nofst.bcf
+# bcftools index ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_nofst.bcf
+
+# bcftools filter -e 'F_MISSING > 0 ' ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_nofst.bcf -Ob -o ${datadir}/varsitesALL_nolow_nofst_nomiss.bcf
+# bcftools stats ${datadir}/varsitesALL_nolow_nofst_nomiss.bcf > ${datadir}/varsitesALL_nolow_nofst_nomiss.stats
+# bcftools index ${datadir}/varsitesALL_nolow_nofst_nomiss.bcf
+# date
+
+# # Thin the dataset (phylogenesis)
+# bcftools +prune -w 100bp -n 1 -N rand ${datadir}/varsitesALL_nolow_nofst_nomiss.bcf  -Oz -o ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100.vcf.gz
+# bcftools index ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100.vcf.gz
+# bcftools stats ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100.vcf.gz > ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100.stats
+# date
+# echo "Pruned dataset"
+# echo "Final varsites VCF, missingness: ${savedir}/varsitesALL_nolow_nofst_nomiss_thin100.vcf.gz"
+
+# #----------------#
+# #   PCA          # needs all inds except Lvir, biallelic, nomiss
+# #----------------#
+
+ bcftools view -c1 -s ^Lvir ${datadir}/allsitesALL_filtered_pass_GQ20_biallelic_nolow -Ob -o ${datadir}/varsites_filtered_pass_GQ20_biallelic_nolow_noLvir.bcf
+bcftools index ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_noLvir.bcf
+# # no thinning: I will prune by LD later using plink 
+# # Missingness
+bcftools filter -e 'F_MISSING > 0 ' ${datadir}/varsites_filtered_pass_GQ20_biallelic_nolow_noLvir.bcf -Oz -o ${savedir}/varsitesALL_noLvir_nomiss.vcf.gz
+bcftools stats ${savedir}/varsitesALL_noLvir_nomiss.vcf.gz > ${savedir}/varsitesALL_noLvir_nomiss.stats
+bcftools index -t ${savedir}/varsitesALL_noLvir_nomiss.vcf.gz
+# date
+
+#----------------#
+#   PCA -SWE     # needs all inds except Lvir, biallelic, nomiss
+#----------------#
+# bcftools view -c1 -S ^${SAMPLESEU} ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_noLvir.bcf -Ob -o ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_SWE.bcf
+# bcftools index ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_SWE.bcf
+# # no thinning: I will prune by LD later using plink 
+# # Missingness
+# bcftools filter -e 'F_MISSING > 0 ' ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_SWE.bcf -Oz -o ${savedir}/varsitesALL_SWE_nomiss.vcf.gz
+# bcftools stats ${savedir}/varsitesALL_SWE_nomiss.vcf.gz > ${savedir}/varsitesALL_SWE_nomiss.stats
+# bcftools index -t ${savedir}/varsitesALL_SWE_nomiss.vcf.gz
+# date
+
+#----------------#
+#   PCA - agilis # needs all inds except Lvir, biallelic, nomiss
+#----------------#
+#bcftools view -c1 -S ^${SAMPLESEUSP} ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_noLvir.bcf -Ob -o ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_agi.bcf
+bcftools index ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_agi.bcf
+# no thinning: I will prune by LD later using plink 
+# Missingness
+bcftools filter -e 'F_MISSING > 0 ' ${datadir}/varsitesALL_filtered_pass_GQ20_biallelic_nolow_agi.bcf -Oz -o ${savedir}/varsitesALL_agi_nomiss.vcf.gz
+bcftools stats ${savedir}/varsitesALL_agi_nomiss.vcf.gz > ${savedir}/varsitesALL_agi_nomiss.stats
+bcftools index -t ${savedir}/varsitesALL_agi_nomiss.vcf.gz
+date

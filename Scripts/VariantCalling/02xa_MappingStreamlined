@@ -1,0 +1,60 @@
+#!/bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -p shared
+#SBATCH -n 1
+#SBATCH --cpus-per-task=16    
+#SBATCH --mem=80G             
+#SBATCH -t 15:00:00           
+#SBATCH -J mapping47
+#SBATCH --array=1-46
+#SBATCH --output=logs/mapping47/%x_%j.out
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+### mapping, add/replace groups, sorting (and indexing)
+
+module load bwa/0.7.17            
+ml sambamba
+ml samtools/1.20
+reference=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ref/GCF_009819535.1_rLacAgi1.pri_genomic.fa
+SAMPLE_LIST="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/samples47-1.txt" 
+SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" ${SAMPLE_LIST})
+
+DATADIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNPcalling47/${SAMPLE}/trimReads
+OUTDIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/SNPcalling47/${SAMPLE}/mapping
+mkdir -p ${OUTDIR}
+date
+echo "Processing ${SAMPLE} ongoing..."
+
+HEADER=$(zcat ${DATADIR}/${SAMPLE}_trim_1.fq.gz | head -1)
+FLOWCELL=$(echo ${HEADER} | cut -d: -f3)
+LANE=$(echo ${HEADER} | cut -d: -f4)
+BARCODE=$(echo ${HEADER} | cut -d: -f10 | cut -d' ' -f1)
+RGID="${FLOWCELL}.${LANE}"
+RGPU="${FLOWCELL}.${LANE}.${BARCODE}"
+RGLB="${SAMPLE}"
+RGSM="${SAMPLE}"
+
+
+bwa mem -M -t ${SLURM_CPUS_PER_TASK} \
+  -R "@RG\tID:$RGID\tLB:$RG_LB\tPL:ILLUMINA\tPU:$RGPU\tSM:${SAMPLE}" \
+  ${reference} ${DATADIR}/${SAMPLE}_trim_1.fq.gz  ${DATADIR}/${SAMPLE}_trim_2.fq.gz | \
+samtools view -uSh - | \
+sambamba sort -t ${SLURM_CPUS_PER_TASK} -m 30G -o ${OUTDIR}/${SAMPLE}_pair.bam /dev/stdin
+echo "First set of ${SAMPLE} completed..."
+date
+bwa mem -M -t ${SLURM_CPUS_PER_TASK} \
+  -R "@RG\tID:1708\tLB:1708\tPL:ILLUMINA\tPU:386\tSM:${SAMPLE}" \
+  ${reference} ${DATADIR}/${SAMPLE}_trim_unpair1.fq.gz | \
+samtools view -uSh - | \
+sambamba sort -t ${SLURM_CPUS_PER_TASK} -m 30G -o ${OUTDIR}/${SAMPLE}_unpair_1.bam /dev/stdin
+echo "Second set of ${SAMPLE} completed..."
+date
+bwa mem -M -t ${SLURM_CPUS_PER_TASK} \
+  -R "@RG\tID:1708\tLB:1708\tPL:ILLUMINA\tPU:386\tSM:${SAMPLE}" \
+  ${reference} ${DATADIR}/${SAMPLE}_trim_unpair2.fq.gz | \
+samtools view -uSh - | \
+sambamba sort -t ${SLURM_CPUS_PER_TASK} -m 30G -o ${OUTDIR}/${SAMPLE}_unpair_2.bam /dev/stdin
+echo "Third set of ${SAMPLE} completed..."
+date
+

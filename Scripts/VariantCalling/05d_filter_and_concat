@@ -1,0 +1,89 @@
+#!/bin/bash -l
+#SBATCH -A naiss2026-4-524
+#SBATCH -J filter
+#SBATCH --output=logs/alljoin/%x_%j_%a.out
+#SBATCH -p shared
+#SBATCH -t 5:00:00
+#SBATCH --mem=15G
+#SBATCH -n 1
+#SBATCH --array=1-4
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+set -evo pipefail
+#Modules
+module load gatk/4.5.0.0
+module load bcftools/1.20
+
+# Define the variables
+chrom_list=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/chr.txt
+REF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ref/GCF_009819535.1_rLacAgi1.pri_genomic.fa
+OUTDIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/filtered_chrs
+FINDIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/final_chrs
+mkdir -p ${FINDIR}
+
+# Array the chromosomes
+chr=$(sed -n "${SLURM_ARRAY_TASK_ID}p" "$chrom_list")
+
+date
+echo "${chr}_in process"
+
+
+echo "Applying filters"
+# Hard-Filtering for SNPs - Include QUAL and QD expressions
+# On the 7th of September, I allowed for 10x to 50x which led to many low coverage samples 
+## biasing the missingness:
+# 25x ->| 204 samples ->| 10*204 - 50*204 ->| 2040 - 10200
+
+# On the 24th of September, I decide I will allow for 7x to still being called 
+# 25x ->| 204 samples ->| 7*1428 - 50*204 ->| 2040 - 10200
+
+# On the 2nd of October, I run this script with updated depths filter
+gatk --java-options "-Xmx38g" VariantFiltration \
+-R ${REF} \
+-V "${OUTDIR}/${chr}_snps.vcf.gz" \
+--mask "${OUTDIR}/${chr}_INDEL.vcf.gz" \
+--mask-extension 10 \
+--mask-name InDel \
+--filter-expression "QD < 2.0" --filter-name "QD2" \
+--filter-expression "QUAL < 30.0" --filter-name "QUAL30" \
+--filter-expression "FS > 60.0" --filter-name "FisherStrand" \
+--filter-expression "MQ < 40.0" --filter-name "MapQual40" \
+--filter-expression "MQRankSum < -12.5" --filter-name "MQRankSum-12.5" \
+--filter-expression "ReadPosRankSum < -8.0" --filter-name "ReadPosRankSum-8" \
+--filter-expression "DP < 2040"  --filter-name "minDepth" \
+--filter-expression "DP > 10200"  --filter-name "maxDepth" \
+-O ${FINDIR}/${chr}_snps_filtered.vcf.gz
+
+echo "SNPs filtered"
+
+# Hard-Filtering for invariant sites - Remove QUAL and QD expressions, and ALT-REF statistics
+
+gatk --java-options "-Xmx38g" VariantFiltration \
+-R ${REF} \
+-V "${OUTDIR}/${chr}_invariant.vcf.gz" \
+--mask "${OUTDIR}/${chr}_INDEL.vcf.gz" \
+--mask-extension 10 \
+--mask-name InDel \
+--filter-expression "DP < 2040"  --filter-name "minDepth" \
+--filter-expression "DP > 10200"  --filter-name "maxDepth" \
+-O ${FINDIR}/${chr}_invariant_filtered.vcf.gz
+
+echo "Invariant sites filtered"
+
+# Index after the Hard-filtering
+gatk IndexFeatureFile -I ${FINDIR}/${chr}_snps_filtered.vcf.gz
+gatk IndexFeatureFile -I ${FINDIR}/${chr}_invariant_filtered.vcf.gz
+
+# Merging Variant and invariant sites
+bcftools concat \
+ --allow-overlaps \
+ ${FINDIR}/${chr}_snps_filtered.vcf.gz \
+ ${FINDIR}/${chr}_invariant_filtered.vcf.gz \
+ -O z \
+ -o ${FINDIR}/${chr}_filtered.vcf.gz
+
+gatk IndexFeatureFile -I ${FINDIR}/${chr}_filtered.vcf.gz
+
+echo "HardFiltering and merging of ${chr} completed"
+date
