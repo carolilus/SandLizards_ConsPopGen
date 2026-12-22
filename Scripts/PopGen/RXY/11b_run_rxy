@@ -6,8 +6,8 @@ module load python/3.9
 module load pysam/0.17.0-python3.9.5
 prefix=$1
 # Run the jackknife Python script with the array index as input
-python3 11c_rxy_jackknifing $SLURM_ARRAY_TASK_ID $prefix
+python3 11d_rxy_jackknifing $SLURM_ARRAY_TASK_ID $prefix
 
-#python3 10b_rxy 0
+#python3 10c_rxy 0
 
 #snpSift filter “(ANN[*].impact has “LOW”)
