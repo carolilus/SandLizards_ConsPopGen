@@ -1,14 +1,4 @@
 #!/bin/bash -l
-#SBATCH -A naiss2025-5-588
-#SBATCH -J Load_Counts
-#SBATCH --output=logs/Polarization/%x_%j.out
-#SBATCH -p shared
-#SBATCH -t 2:00:00
-#SBATCH -N 1
-#SBATCH -n 1
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
-
 module load python/3.12.3
 module load PDCOLD/23.12
 module load pysam/0.22.1-cpeGNU-23.12
