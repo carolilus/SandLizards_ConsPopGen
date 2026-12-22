@@ -1,14 +1,4 @@
 #!/bin/bash -l
-#SBATCH -A naiss2025-5-588
-#SBATCH -J extract
-#SBATCH --output=logs/alljoin/%x_%j_%a.out
-#SBATCH -p shared
-#SBATCH -t 25:00:00
-#SBATCH --mem=18G
-#SBATCH -n 1
-#SBATCH --array=1-8
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
 
 set -evo pipefail
 #Modules
