@@ -1,16 +1,4 @@
 #!/bin/bash -l
-#SBATCH -A naiss2025-5-588
-#SBATCH -p shared
-#SBATCH -n 1
-#SBATCH --cpus-per-task=16    
-#SBATCH --mem=80G             
-#SBATCH -t 15:00:00           
-#SBATCH -J mapping47
-#SBATCH --array=1-46
-#SBATCH --output=logs/mapping47/%x_%j.out
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
-
 ### mapping, add/replace groups, sorting (and indexing)
 
 module load bwa/0.7.17            
