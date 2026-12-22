@@ -1,21 +1,10 @@
 #!/bin/bash -l
-#SBATCH -A naiss2026-4-524
-#SBATCH -J NucleotideCounts
-#SBATCH --output=logs/count/%x_%j.out
-#SBATCH -p shared
-#SBATCH -t 20:00:00
-#SBATCH -N 1
-#SBATCH -n 1
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com
 
 module load python/3.12.3
 module load PDCOLD/23.12
 module load pysam/0.22.1-cpeGNU-23.12
 
 scriptdir="/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts"
-#inputdir="/cfs/klemming/projects/snic/snic2020-6-73/Lucia/NewPolarization/MergedFinalSNPs"
-#outdir=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/NewPolarization/estsfs_snps/count_per_chr_snps
 inputdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint160o3/final_vcfs_3_outs
 outdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Polarization160o3/counts
 mkdir -p ${outdir}
