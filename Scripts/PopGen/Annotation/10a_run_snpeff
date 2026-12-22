@@ -1,0 +1,30 @@
+#!/bin/bash -l
+#SBATCH -A naiss2026-4-524
+#SBATCH -J snpeff
+#SBATCH --output=logs/%x_%j.out
+#SBATCH -p shared
+#SBATCH -t 5:00:00
+#SBATCH --ntasks=1
+#SBATCH --mem=10G
+#SBATCH --mail-type=FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+prefix=$1
+
+ml snpeff/5.2c
+ml bcftools/1.20
+configdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Annotation/snpEff
+#datadir=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/${prefix}
+#vcffile=${prefix}.vcf
+#vcffile=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/SNP_calling/all_final/final_var_maf_thin_nomiss.vcf
+#vcffile=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/NewPolarization/polarized_pre_2o.vcf.gz
+# vcffile=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Polarization160o3/varsites160_nomiss_3o_polarized.vcf.gz
+# outdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Polarization160o3/anno
+# vcffile=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/PolarizedEUAgilis/varsites_agilis_polarized_no_outgroups.vcf.gz
+# outdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/PolarizedEUAgilis
+vcffile=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/merged_ger_swe/merged_shared_swe_ger.vcf.gz
+outdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/merged_ger_swe
+
+mkdir -p ${outdir}
+
+snpEff -c ${configdir}/snpEff.config Lagilis ${vcffile} -v -stats ${outdir}/merged_shared_swe_ger.anno.html | bcftools view -Oz -o ${outdir}/merged_shared_swe_ger.anno.vcf.gz

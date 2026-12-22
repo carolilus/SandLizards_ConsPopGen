@@ -1,0 +1,45 @@
+#!/bin/bash -l
+#SBATCH -A naiss2025-5-588
+#SBATCH -J split_by_impact
+#SBATCH --output=logs/anno/%x_%j.out
+#SBATCH -p shared
+#SBATCH -t 3:00:00
+#SBATCH --mem-per-cpu=850M
+#SBATCH --cpus-per-task=2
+#SBATCH --ntasks=1
+#SBATCH --mail-type=FAIL
+#SBATCH --mail-type=TIME_LIMIT
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+#prefix=$1#
+#prefix=pol160o3
+module load snpeff/5.2c
+#datadir=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/snpEff/${prefix}
+datadir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/merged_ger_swe
+#vcffile=varsites_agilis_polarized_no_outgroups.anno.vcf.gz
+vcffile=merged_shared_swe_ger.anno.vcf.gz
+#vcffile=${prefix}.vcf
+#mkdir -p /cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Annotation/${prefix}
+#datadir=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/${prefix}
+#outdir=/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/${prefix}
+outdir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/merged_ger_swe/impacts
+mkdir -p ${outdir}
+prefix=merged
+snpSift filter "ANN[*].IMPACT='HIGH'" ${datadir}/${vcffile} > ${outdir}/high_${prefix}.vcf
+snpSift filter "ANN[*].IMPACT='MODERATE'" ${datadir}/${vcffile} > ${outdir}/moderate_${prefix}.vcf
+snpSift filter "ANN[*].IMPACT='LOW'" ${datadir}/${vcffile} > ${outdir}/low_${prefix}.vcf
+snpSift filter "ANN[*].IMPACT='MODIFIER'" ${datadir}/${vcffile} > ${outdir}/modifier_${prefix}.vcf
+snpSift filter "ANN[0].EFFECT='intergenic_region'" ${datadir}/${vcffile} > ${outdir}/intergenic_${prefix}.vcf
+
+
+#filter_vep -i So_Dr.vcf.vep --format vcf -o prova.out --filter "Consequence is missense_variant and CCDS and DOMAINS" --force_overwrite
+#filter_vep -i So_Dr.vcf.vep --format vcf -o prova.out --filter "HIGH" --force_overwrite
+
+#snpSift filter "ANN[0].IMPACT='HIGH'" So_Dr.vcf.anno > prova_high.vcf
+# only first annotation field is checked because, in case of multiple annotations, SnpEff sorts them:
+# by Putative impact (high impact first)
+# by effect type (more deleterious first)
+# canonical transcript first
+# coordinate order
+
+#snpSift filter "ANN[*].EFFECT has 'intergenic_region'" do I want to check among all the possible effects?
