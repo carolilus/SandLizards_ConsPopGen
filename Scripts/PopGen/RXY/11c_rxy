@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+## Allocation to be charged:
+#SBATCH -A naiss2024-5-498
+
+## Job name:
+#SBATCH -J rxy_single
+
+## Output name:
+## %x = job name, %j = job ID.
+#SBATCH --output=logs/%x_%j.out
+#SBATCH --error=logs/%x_%j.err
+
+## Partition:
+#SBATCH -p shared
+
+## Requested wall-clock time:
+#SBATCH -t 20:00:00
+
+## CPUs per task and memory per CPU
+#SBATCH --mem-per-cpu=850M
+#SBATCH --cpus-per-task=20
+
+## Number of nodes
+#SBATCH --nodes=1
+
+## Number of tasks
+#SBATCH --ntasks=1
+
+## Email me in case of errors:
+#SBATCH --mail-type=FAIL
+#SBATCH --mail-type=TIME_LIMIT
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+"""
+Full Data Analysis for Relative Frequency Sums (fxy/fyx)
+Calculates sum of per-site relative frequencies between population X/Y groups using all data
+"""
+
+import sys
+import pysam # type: ignore
+from collections import defaultdict
+
+# Configuration
+# JACKKNIFE_ID argument kept for compatibility but not used
+#JACKKNIFE_ID = int(sys.argv[1])
+PREFIX = sys.argv[1]
+VCF_PATHS = {
+    'HIGH': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/high_{PREFIX}.vcf",
+    'MODERATE': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/moderate_{PREFIX}.vcf",
+    'LOW': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/low_{PREFIX}.vcf",
+    'MODIFIER': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/modifier_{PREFIX}.vcf",
+    'INTERGENIC': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/intergenic_{PREFIX}.vcf" 
+}
+SAMPLE_LISTS = {
+    'x': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Purging/{PREFIX}/samplesX", 
+    'y': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Purging/{PREFIX}/samplesY" 
+}
+OUTPUT_DIR = f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Purging/{PREFIX}/Jackknife"
+
+# ========================
+# INITIALIZATION SECTION
+# ========================
+sum_relative = {
+    'fxy': defaultdict(float),  # Σ(f_x * (1 - f_y))
+    'fyx': defaultdict(float)   # Σ(f_y * (1 - f_x))
+}
+
+def load_samples(path):
+    """Load sample names while preserving case and order"""
+    with open(path) as f:
+        return [s.strip() for s in f if s.strip()]
+
+# Load sample lists
+sample_sets = {k: load_samples(v) for k, v in SAMPLE_LISTS.items()}
+
+# Debug: Verify sample loading with names
+print("\n=== SAMPLE LOADING DEBUG ===")
+print(f"X samples ({len(sample_sets['x'])}):")
+print("---------------------------")
+for i, sample in enumerate(sample_sets['x'][:5]):
+    print(f"{i+1}. {sample}")
+if len(sample_sets['x']) > 5:
+    print(f"... plus {len(sample_sets['x']) - 5} more")
+
+print(f"\nY samples ({len(sample_sets['y'])}):")
+print("-----------------------")
+for i, sample in enumerate(sample_sets['y'][:5]):
+    print(f"{i+1}. {sample}")
+if len(sample_sets['y']) > 5:
+    print(f"... plus {len(sample_sets['y']) - 5} more")
+
+# ========================
+# GENOTYPE PROCESSING FUNCTIONS
+# ========================
+def process_genotype(gt):
+    """Process genotype and return alternate count and validity"""
+    if gt in [(None, None), './.']:
+        return 0, False
+    return sum(1 for a in gt if a > 0), True
+
+# ========================
+# MAIN PROCESSING LOOP
+# ========================
+print("\n=== BEGIN PROCESSING VCFs ===")
+
+for impact_category, vcf_path in VCF_PATHS.items():
+    print(f"\nProcessing {impact_category} category...")
+    
+    try:
+        with pysam.VariantFile(vcf_path) as vcf:
+            # Get valid samples for both groups
+            vcf_samples = set(vcf.header.samples)
+            x_samples = [s for s in sample_sets['x'] if s in vcf_samples]
+            y_samples = [s for s in sample_sets['y'] if s in vcf_samples]
+            
+            # Process each variant record
+            for record in vcf:
+                # Initialize per-site counters
+                x_alt, x_total = 0, 0
+                y_alt, y_total = 0, 0
+                
+                # Process X samples
+                for sample in x_samples:
+                    gt = record.samples[sample].get('GT', (None, None))
+                    alts, is_called = process_genotype(gt)
+                    if is_called:
+                        x_alt += alts
+                        x_total += 2  # Diploid count
+                
+                # Process Y samples
+                for sample in y_samples:
+                    gt = record.samples[sample].get('GT', (None, None))
+                    alts, is_called = process_genotype(gt)
+                    if is_called:
+                        y_alt += alts
+                        y_total += 2
+                
+                # Calculate relative frequencies if both groups have data
+                if x_total > 0 and y_total > 0:
+                    f_x = x_alt / x_total
+                    f_y = y_alt / y_total
+                    
+                    # Calculate and sum relative frequencies
+                    sum_relative['fxy'][impact_category] += f_x * (1 - f_y)
+                    sum_relative['fyx'][impact_category] += f_y * (1 - f_x)
+                    
+    except Exception as e:
+        print(f"ERROR processing {vcf_path}: {str(e)}", file=sys.stderr)
+        continue
+
+# ========================
+# OUTPUT GENERATION
+# ========================
+output_path = f"{OUTPUT_DIR}/full_data_relative.tsv"
+print(f"\n=== WRITING RESULTS TO {output_path} ===")
+
+categories = ['HIGH', 'MODERATE', 'LOW', 'MODIFIER', 'INTERGENIC']
+header = "\t".join([f"Sum_fxy_{cat}\tSum_fyx_{cat}" for cat in categories]) + "\n"
+
+with open(output_path, 'w') as f:
+    f.write(header)
+    
+    # Build data line
+    line_parts = []
+    for cat in categories:
+        line_parts.append(f"{sum_relative['fxy'][cat]:.6f}")
+        line_parts.append(f"{sum_relative['fyx'][cat]:.6f}")
+    
+    f.write("\t".join(line_parts) + "\n")
+
+print("\n=== ANALYSIS COMPLETE ===")

@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""
+Block Jackknife Analysis for Relative Frequency Sums (fxy/fyx). 
+Uses VCF sorted per impact using SnpSift 
+Excludes each time one block generated before hand.
+Calculates sum of per-site relative frequencies between population X/Y groups
+
+"""
+
+import sys
+import pysam # type: ignore
+from collections import defaultdict
+
+# Configuration
+# for files annotated by snpEff:
+#"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/high_{PREFIX}.vcf.anno.vcf" 
+JACKKNIFE_ID = int(sys.argv[1])  # SLURM_ARRAY_TASK_ID or "${SLURM_ARRAY_TASK_ID[@]}"
+PREFIX = sys.argv[2]
+VCF_PATHS = {
+    'HIGH': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/high_{PREFIX}.vcf", # The files can be vcf or indexed vcf.gz
+    'MODERATE': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/moderate_{PREFIX}.vcf",
+    'LOW': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/low_{PREFIX}.vcf",
+    'MODIFIER': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/modifier_{PREFIX}.vcf",
+    'INTERGENIC': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Annotation/{PREFIX}/intergenic_{PREFIX}.vcf" # Intergenic is a category of effect not impact in the annotation. 
+}
+SAMPLE_LISTS = {
+    'x': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Purging/{PREFIX}/samplesX",
+    'y': f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Purging/{PREFIX}/samplesY"
+}
+OUTPUT_DIR = f"/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Purging/{PREFIX}/Jackknife"
+
+BLOCK_FILE = "/cfs/klemming/projects/snic/snic2020-6-73/Lucia/Scripts/100_blocks.bed"
+
+# ========================
+# INITIALIZATION SECTION
+# ========================
+sum_relative = {
+    'fxy': defaultdict(float),  # Σ(f_x * (1 - f_y))
+    'fyx': defaultdict(float)   # Σ(f_y * (1 - f_x))
+}
+
+def load_samples(path):
+    """Load sample names while preserving case and order"""
+    with open(path) as f:
+        return [s.strip() for s in f if s.strip()]
+
+# Load sample lists
+sample_sets = {k: load_samples(v) for k, v in SAMPLE_LISTS.items()}
+
+# Debug: Verify sample loading with names
+print("\n=== SAMPLE LOADING DEBUG ===")
+print(f"X samples ({len(sample_sets['x'])}):")
+print("---------------------------")
+for i, sample in enumerate(sample_sets['x'][:5]):
+    print(f"{i+1}. {sample}")
+if len(sample_sets['x']) > 5:
+    print(f"... plus {len(sample_sets['x']) - 5} more")
+
+print(f"\nY samples ({len(sample_sets['y'])}):")
+print("-----------------------")
+for i, sample in enumerate(sample_sets['y'][:5]):
+    print(f"{i+1}. {sample}")
+if len(sample_sets['y']) > 5:
+    print(f"... plus {len(sample_sets['y']) - 5} more")
+
+# Load genomic block to exclude
+with open(BLOCK_FILE) as f:
+    blocks = [line.strip().split('\t') for line in f]
+current_block = blocks[JACKKNIFE_ID]
+exclude_chrom, exclude_start = current_block[0], int(current_block[1]) + 1
+exclude_end = int(current_block[2])
+print(f"{current_block[3]} is being used")
+
+# ========================
+# GENOTYPE PROCESSING FUNCTIONS
+# ========================
+def process_genotype(gt):
+    """Process genotype and return alternate count and validity"""
+    if gt in [(None, None), './.']:
+        return 0, False
+    return sum(1 for a in gt if a > 0), True
+
+# ========================
+# MAIN PROCESSING LOOP
+# ========================
+print("\n=== BEGIN PROCESSING VCFs ===")
+
+for impact_category, vcf_path in VCF_PATHS.items():
+    print(f"\nProcessing {impact_category} category...")
+    
+    try:
+        with pysam.VariantFile(vcf_path) as vcf:
+            # Get valid samples for both groups
+            vcf_samples = set(vcf.header.samples)
+            x_samples = [s for s in sample_sets['x'] if s in vcf_samples]
+            y_samples = [s for s in sample_sets['y'] if s in vcf_samples]
+            
+            # Process each variant record
+            for record in vcf:
+                # Skip variants in excluded block
+                chrom, pos = record.chrom, record.start + 1
+                if chrom == exclude_chrom and exclude_start <= pos <= exclude_end:
+                    continue
+                
+                # Initialize per-site counters
+                x_alt, x_total = 0, 0
+                y_alt, y_total = 0, 0
+                
+                # Process X samples
+                for sample in x_samples:
+                    gt = record.samples[sample].get('GT', (None, None))
+                    alts, is_called = process_genotype(gt)
+                    if is_called:
+                        x_alt += alts
+                        x_total += 2  # Diploid count
+                
+                # Process Y samples
+                for sample in y_samples:
+                    gt = record.samples[sample].get('GT', (None, None))
+                    alts, is_called = process_genotype(gt)
+                    if is_called:
+                        y_alt += alts
+                        y_total += 2
+                
+                # Calculate relative frequencies if both groups have data
+                if x_total > 0 and y_total > 0:
+                    f_x = x_alt / x_total
+                    f_y = y_alt / y_total
+                    
+                    # Calculate and sum relative frequencies
+                    sum_relative['fxy'][impact_category] += f_x * (1 - f_y)
+                    sum_relative['fyx'][impact_category] += f_y * (1 - f_x)
+                    
+    except Exception as e:
+        print(f"ERROR processing {vcf_path}: {str(e)}", file=sys.stderr)
+        continue
+
+# ========================
+# OUTPUT GENERATION
+# ========================
+output_path = f"{OUTPUT_DIR}/jackknife_{JACKKNIFE_ID}_relative.tsv"
+print(f"\n=== WRITING RESULTS TO {output_path} ===")
+
+categories = ['HIGH', 'MODERATE', 'LOW', 'MODIFIER', 'INTERGENIC']
+header = "\t".join([f"Sum_fxy_{cat}\tSum_fyx_{cat}" for cat in categories]) + "\n"
+
+with open(output_path, 'w') as f:
+    f.write(header)
+    
+    # Build data line
+    line_parts = []
+    for cat in categories:
+        line_parts.append(f"{sum_relative['fxy'][cat]:.6f}")
+        line_parts.append(f"{sum_relative['fyx'][cat]:.6f}")
+    
+    f.write("\t".join(line_parts) + "\n")
+
+print("\n=== ANALYSIS COMPLETE ===")
