@@ -1,0 +1,25 @@
+#!/bin/bash -l
+#SBATCH -A naiss2026-4-524
+#SBATCH -J admix
+#SBATCH --output=logs/admix/%x_%j.out
+#SBATCH -p shared
+#SBATCH -t 8:00:00
+#SBATCH --mem=20G
+#SBATCH -n 1
+#SBATCH --array=1-10
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+
+
+module load bioinfo-tools
+module load ADMIXTURE/1.3.0
+
+datadir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/admix/nofst
+savedir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/admix/nofst/runs
+mkdir -p ${savedir}
+K=$SLURM_ARRAY_TASK_ID
+
+admixture --cv ${datadir}/varsitesadx_nomiss_pruned.bed $K > ${savedir}/log_${K}.out
+
+date
+echo "ADMIXTURE for K=$K completed"

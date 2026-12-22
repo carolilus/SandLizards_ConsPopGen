@@ -1,0 +1,23 @@
+#!/bin/bash -l
+#SBATCH -A naiss2026-4-524
+#SBATCH --output=logs/pca/%x_%j.out
+#SBATCH -p shared
+#SBATCH -t 1:00:00 # actually takes maximum 15 minutes
+#SBATCH --mem=2G
+#SBATCH -n 1
+#SBATCH --mail-type=TIME_LIMIT,FAIL
+#SBATCH --mail-user=lucia.caroli99@gmail.com
+#### PCA
+module load plink
+module load bcftools/1.20
+datadir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/final_vcfs
+savedir=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/JointAll/pca
+CHRMAP=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Scripts/chr_aut.txt
+mkdir -p ${savedir}
+bcftools annotate --rename-chrs ${CHRMAP} ${datadir}/varsitesALL_SWE_nomiss.vcf.gz -Oz -o ${savedir}/varsitesALL_SWE_nomiss_renamed.vcf.gz
+plink --vcf ${savedir}/varsitesALL_SWE_nomiss_renamed.vcf.gz --aec --set-missing-var-ids @:# --double-id --make-bed --out ${savedir}/varsitesSWE_nomiss
+plink -bfile ${savedir}/varsitesSWE_nomiss -aec -indep-pairwise 50 10 0.1 --set-missing-var-ids @:# -out ${savedir}/varsitesSWE_nomiss_indep
+plink -bfile ${savedir}/varsitesSWE_nomiss --aec --set-missing-var-ids @:# --make-bed --out ${savedir}/varsitesSWE_nomiss_pruned -exclude ${savedir}/varsitesSWE_nomiss_indep.prune.out
+plink -bfile ${savedir}/varsitesSWE_nomiss_pruned --aec --set-missing-var-ids @:#  --pca --out ${savedir}/varsitesSWE_nomiss_pca
+date
+echo "PCA completed"
