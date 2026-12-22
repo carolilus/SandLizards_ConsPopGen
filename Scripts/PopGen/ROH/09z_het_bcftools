@@ -1,14 +1,5 @@
 #!/bin/bash -l
-#SBATCH -A naiss2026-4-524
-#SBATCH -J rohhet_bcftools
-#SBATCH --output=logs/bcfhet/%x_%j.out
-#SBATCH -p shared
-#SBATCH -t 03:00:00
-#SBATCH --mem=4G
-#SBATCH -c 2
-#SBATCH --array=1-18
-#SBATCH --mail-type=TIME_LIMIT,FAIL
-#SBATCH --mail-user=lucia.caroli99@gmail.com  
+
 #BCF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint160/bcftools_filtering_steps/allsites160_filtered_pass_GQ20_biallelic.bcf
 BCF=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/Joint44s12/final_vcfs/bysp/Lchersonensis.allsitesEU_filtered_pass_GQ20_biallelic.bcf
 SAVEDIR=/cfs/klemming/projects/snic/naiss2024-6-261/Lucia/ROHeu/bcftools_het
